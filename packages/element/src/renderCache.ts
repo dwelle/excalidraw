@@ -6,10 +6,14 @@ import type { RenderEnvironment } from "./renderEnvironment";
 import type { ExcalidrawTextElement, ExcalidrawImageElement } from "./types";
 import type { ElementsState } from "./types";
 
-export const elementWithCanvasCache = new WeakMap<
+export let elementWithCanvasCache = new WeakMap<
   ExcalidrawElement,
   ExcalidrawElementWithCanvas
 >();
+
+export const clearRenderCache = () => {
+  elementWithCanvasCache = new WeakMap();
+};
 
 export interface ExcalidrawElementWithCanvas {
   element: ExcalidrawElement | ExcalidrawTextElement;

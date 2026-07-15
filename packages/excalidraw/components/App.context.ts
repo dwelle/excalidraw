@@ -42,7 +42,7 @@ export const EditorInterfaceContext = React.createContext<EditorInterface>(
 
 export const ExcalidrawContainerContext = React.createContext<{
   container: HTMLDivElement | null;
-  id: string | null;
+  id?: string | null;
 }>({ container: null, id: null });
 
 export const ExcalidrawElementsContext = React.createContext<
