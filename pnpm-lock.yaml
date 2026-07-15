@@ -373,24 +373,6 @@ importers:
       '@codemirror/view':
         specifier: ^6.0.0
         version: 6.39.16
-      '@excalidraw/common':
-        specifier: workspace:*
-        version: link:../common
-      '@excalidraw/element':
-        specifier: workspace:*
-        version: link:../element
-      '@excalidraw/fractional-indexing':
-        specifier: workspace:*
-        version: link:../fractional-indexing
-      '@excalidraw/history':
-        specifier: workspace:*
-        version: link:../history
-      '@excalidraw/laser-pointer':
-        specifier: workspace:*
-        version: link:../laser-pointer
-      '@excalidraw/math':
-        specifier: workspace:*
-        version: link:../math
       '@excalidraw/mermaid-to-excalidraw':
         specifier: 3.6.0
         version: 3.6.0
@@ -470,6 +452,24 @@ importers:
         specifier: 0.1.2
         version: 0.1.2(@types/react@19.0.10)(react@19.0.0)
     devDependencies:
+      '@excalidraw/common':
+        specifier: workspace:*
+        version: link:../common
+      '@excalidraw/element':
+        specifier: workspace:*
+        version: link:../element
+      '@excalidraw/fractional-indexing':
+        specifier: workspace:*
+        version: link:../fractional-indexing
+      '@excalidraw/history':
+        specifier: workspace:*
+        version: link:../history
+      '@excalidraw/laser-pointer':
+        specifier: workspace:*
+        version: link:../laser-pointer
+      '@excalidraw/math':
+        specifier: workspace:*
+        version: link:../math
       '@size-limit/preset-big-lib':
         specifier: 9.0.0
         version: 9.0.0(esbuild@0.19.10)(size-limit@9.0.0)(supports-color@9.4.0)

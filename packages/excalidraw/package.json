@@ -1,6 +1,6 @@
 {
   "name": "@excalidraw/excalidraw",
-  "version": "0.18.0",
+  "version": "0.5.0",
   "type": "module",
   "types": "./dist/types/excalidraw/index.d.ts",
   "main": "./dist/prod/index.js",
@@ -88,13 +88,7 @@
   },
   "description": "Excalidraw as a React component",
   "license": "MIT",
-  "keywords": [
-    "excalidraw",
-    "excalidraw-embed",
-    "react",
-    "npm",
-    "npm excalidraw"
-  ],
+  "keywords": [],
   "browserslist": {
     "production": [
       ">0.2%",
@@ -132,12 +126,6 @@
     "@codemirror/language": "^6.0.0",
     "@codemirror/state": "^6.0.0",
     "@codemirror/view": "^6.0.0",
-    "@excalidraw/common": "workspace:*",
-    "@excalidraw/element": "workspace:*",
-    "@excalidraw/fractional-indexing": "workspace:*",
-    "@excalidraw/history": "workspace:*",
-    "@excalidraw/laser-pointer": "workspace:*",
-    "@excalidraw/math": "workspace:*",
     "@excalidraw/mermaid-to-excalidraw": "3.6.0",
     "@lezer/highlight": "^1.0.0",
     "browser-fs-access": "0.38.0",
@@ -166,6 +154,12 @@
     "tunnel-rat": "0.1.2"
   },
   "devDependencies": {
+    "@excalidraw/common": "workspace:*",
+    "@excalidraw/element": "workspace:*",
+    "@excalidraw/fractional-indexing": "workspace:*",
+    "@excalidraw/history": "workspace:*",
+    "@excalidraw/laser-pointer": "workspace:*",
+    "@excalidraw/math": "workspace:*",
     "@size-limit/preset-big-lib": "9.0.0",
     "@testing-library/dom": "10.4.0",
     "@testing-library/jest-dom": "6.6.3",
