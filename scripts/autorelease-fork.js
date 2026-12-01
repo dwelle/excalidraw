@@ -18,16 +18,20 @@ const publish = () => {
     fs.writeFileSync(excalidrawPackage, JSON.stringify(pkg, null, 2), "utf8");
 
     console.info("installing deps...");
-    execSync(`yarn --frozen-lockfile`);
-    execSync(`yarn --frozen-lockfile`, { cwd: excalidrawDir });
+    execSync(`pnpm install --frozen-lockfile`, { stdio: "inherit" });
 
     console.info("bulding package...");
-    execSync(`yarn run build:esm`, { cwd: excalidrawDir });
+    execSync(`pnpm run build:esm`, { cwd: excalidrawDir, stdio: "inherit" });
 
     console.info("publishing package...");
     pkg.name = "@dwelle/excalidraw";
     fs.writeFileSync(excalidrawPackage, JSON.stringify(pkg, null, 2), "utf8");
-    execSync(`yarn --cwd ${excalidrawDir} publish`);
+    // pnpm applies `publishConfig.exports`; --no-git-checks because the
+    // version and name changes above stay uncommitted
+    execSync(`pnpm publish --no-git-checks`, {
+      cwd: excalidrawDir,
+      stdio: "inherit",
+    });
 
     console.info(`Published ${pkg.name}@latest 🎉`);
     // core.setOutput(
