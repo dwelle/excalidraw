@@ -7,6 +7,8 @@ const { sassPlugin } = require("esbuild-sass-plugin");
 
 const { parseEnvVariables } = require("../packages/excalidraw/env.cjs");
 
+const { BUNDLED_PACKAGE_ALIASES } = require("./forkBundledPackages");
+
 const ENV_VARS = {
   development: {
     ...parseEnvVariables(`${__dirname}/../.env.development`),
@@ -71,14 +73,9 @@ const getConfig = (outdir) => ({
   target: "es2020",
   assetNames: "[dir]/[name]",
   chunkNames: "[dir]/[name]-[hash]",
-  external: [
-    "@excalidraw/common",
-    "@excalidraw/element",
-    "@excalidraw/history",
-    "@excalidraw/math",
-    "@excalidraw/sloppy",
-    "@excalidraw/fractional-indexing",
-  ],
+  // fork: `packages: "external"` would otherwise leave the internal packages
+  // out of the bundle
+  alias: BUNDLED_PACKAGE_ALIASES,
   loader: {
     ".woff2": "file",
   },
