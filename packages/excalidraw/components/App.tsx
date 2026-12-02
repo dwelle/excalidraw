@@ -313,7 +313,7 @@ import { restoreAppState, restoreElements } from "../data/restore";
 import { getCenter, getDistance } from "../gesture";
 import {
   copyElementRenderOverrides,
-  getElementRenderOffsets,
+  getElementRenderPoses,
 } from "../renderOverrides";
 import { defaultLang, getLanguage, languages, setLanguage, t } from "../i18n";
 
@@ -405,6 +405,7 @@ import {
   selectGroupsForSelectedElements,
 } from "./App.selection";
 import { AppSelectionTool } from "./App.selectionTool";
+import { AppPoseEditing } from "./App.poseEditing";
 import { AppWrap } from "./App.wrap";
 import BraveMeasureTextError from "./BraveMeasureTextError";
 import { ContextMenu, CONTEXT_MENU_SEPARATOR } from "./ContextMenu";
@@ -457,8 +458,9 @@ import type {
   AppClassProperties,
   AppProps,
   AppState,
-  ElementRenderOffsets,
   ElementRenderOverrides,
+  ElementRenderOverridesOptions,
+  ElementRenderPoses,
   BinaryFileData,
   ExcalidrawImperativeAPI,
   BinaryFiles,
@@ -647,6 +649,7 @@ class App extends React.Component<AppProps, AppState> {
   public wheel: AppWheel = new AppWheel(this);
   public selection: AppSelection = new AppSelection(this);
   public selectionTool: AppSelectionTool = new AppSelectionTool(this);
+  public poseEditing: AppPoseEditing = new AppPoseEditing(this);
   public wrap: AppWrap = new AppWrap(this);
 
   bindModeHandler: ReturnType<typeof setTimeout> | null = null;
@@ -714,9 +717,12 @@ class App extends React.Component<AppProps, AppState> {
   modifiers = new AppModifiers();
 
   api: ExcalidrawImperativeAPI;
+  /** the host's latest snapshot */
+  private hostElementRenderOverrides: ElementRenderOverrides = new Map();
+  /** what's drawn: the host's snapshot with a pending pose change applied */
   private elementRenderOverrides: ElementRenderOverrides = new Map();
-  /** offsets of `elementRenderOverrides`; keeps its identity while they don't change */
-  private elementRenderOffsets: ElementRenderOffsets = new Map();
+  /** poses of `elementRenderOverrides`; keeps its identity while they don't change */
+  private elementRenderPoses: ElementRenderPoses = new Map();
   private renderOverridesUpdatePending = false;
 
   private getRenderOverrideConfig = () => ({
@@ -2320,6 +2326,26 @@ class App extends React.Component<AppProps, AppState> {
     this.hasRenderableElements = renderableElementsMap.size > 0;
 
     const allElementsMap = this.scene.getNonDeletedElementsMap();
+    const visibleElementsWithRenderOffsets = this.elementRenderPoses.size
+      ? this.renderer.getVisibleElementsWithRenderOffsets(
+          visibleElements,
+          renderableElementsMap,
+          this.state,
+          this.elementRenderPoses,
+        )
+      : visibleElements;
+    // while pose editing, the selection and hover outlines are where the
+    // elements are drawn
+    const interactiveCanvasElements = this.poseEditing.poseCanvasElements({
+      elementsMap: renderableElementsMap,
+      allElementsMap,
+      visibleElements: this.poseEditing.isEnabled
+        ? visibleElementsWithRenderOffsets
+        : visibleElements,
+      selectedElements,
+      poses: this.elementRenderPoses,
+      isEnabled: this.poseEditing.isEnabled,
+    });
 
     // a tool dragged out of the toolbar previews on the new-element canvas
     // (it is not in the scene until dropped)
@@ -2586,16 +2612,7 @@ class App extends React.Component<AppProps, AppState> {
                             rc={this.rc}
                             elementsMap={renderableElementsMap}
                             allElementsMap={allElementsMap}
-                            visibleElements={
-                              this.elementRenderOffsets.size
-                                ? this.renderer.getVisibleElementsWithRenderOffsets(
-                                    visibleElements,
-                                    renderableElementsMap,
-                                    this.state,
-                                    this.elementRenderOffsets,
-                                  )
-                                : visibleElements
-                            }
+                            visibleElements={visibleElementsWithRenderOffsets}
                             canvasNonce={canvasNonce}
                             selectionNonce={
                               this.state.selectionElement?.versionNonce
@@ -2660,10 +2677,16 @@ class App extends React.Component<AppProps, AppState> {
                             app={this}
                             containerRef={this.excalidrawContainerRef}
                             canvas={this.interactiveCanvas}
-                            elementsMap={renderableElementsMap}
-                            visibleElements={visibleElements}
-                            allElementsMap={allElementsMap}
-                            selectedElements={selectedElements}
+                            elementsMap={interactiveCanvasElements.elementsMap}
+                            visibleElements={
+                              interactiveCanvasElements.visibleElements
+                            }
+                            allElementsMap={
+                              interactiveCanvasElements.allElementsMap
+                            }
+                            selectedElements={
+                              interactiveCanvasElements.selectedElements
+                            }
                             canvasNonce={canvasNonce}
                             selectionNonce={
                               this.state.selectionElement?.versionNonce
@@ -2672,6 +2695,12 @@ class App extends React.Component<AppProps, AppState> {
                             appState={this.state}
                             renderScrollbars={
                               this.props.renderScrollbars === true
+                            }
+                            renderTransformHandles={this.poseEditing.canTransform(
+                              selectedElements,
+                            )}
+                            renderLinearPointHandles={
+                              !this.poseEditing.isEnabled
                             }
                             editorInterface={this.editorInterface}
                             interactionEnabled={this.isInteractionEnabled()}
@@ -3526,8 +3555,10 @@ class App extends React.Component<AppProps, AppState> {
    */
   private resetScene = withBatchedUpdates(
     (opts?: { resetLoadingState: boolean }) => {
+      this.hostElementRenderOverrides = new Map();
       this.elementRenderOverrides = new Map();
-      this.elementRenderOffsets = new Map();
+      this.elementRenderPoses = new Map();
+      this.poseEditing.reset();
       this.scene.replaceAllElements([]);
       this.setState((state) => ({
         ...getDefaultAppState(),
@@ -3785,6 +3816,17 @@ class App extends React.Component<AppProps, AppState> {
     this.excalidrawContainerValue.container =
       this.excalidrawContainerRef.current;
 
+    // The constructor couldn't measure the container (it wasn't mounted
+    // yet), so the first render used the default editor interface (desktop,
+    // full UI). Correct it before the first paint — otherwise e.g. a
+    // tablet-sized editor paints the full toolbar, and switches to the
+    // compact one on some later render. (Skipped where the container has no
+    // layout, e.g. when hidden, or in jsdom.)
+    if (this.excalidrawContainerRef.current?.offsetWidth) {
+      this.refreshEditorInterface();
+      this.setState({});
+    }
+
     if (isTestEnv() || isDevEnv()) {
       const setState = this.setState.bind(this);
       Object.defineProperties(window.h, {
@@ -3896,8 +3938,10 @@ class App extends React.Component<AppProps, AppState> {
     this.editorLifecycleEvents.emit("editor:unmount");
     this.props.onUnmount?.();
     this.props.onExcalidrawAPI?.(null);
+    this.hostElementRenderOverrides = new Map();
     this.elementRenderOverrides = new Map();
-    this.elementRenderOffsets = new Map();
+    this.elementRenderPoses = new Map();
+    this.poseEditing.reset();
 
     (this.ownerWindow as any).launchQueue?.setConsumer(() => {});
 
@@ -4967,24 +5011,42 @@ class App extends React.Component<AppProps, AppState> {
    */
   public setElementRenderOverrides = (
     overrides: ElementRenderOverrides | null,
+    options?: ElementRenderOverridesOptions,
   ) => {
     if (this.unmounted) {
       return;
     }
     const nextOverrides = copyElementRenderOverrides(overrides);
     // clearing an already clear snapshot is the one cheap no-op worth having
-    if (!nextOverrides.size && !this.elementRenderOverrides.size) {
+    if (
+      !nextOverrides.size &&
+      !this.elementRenderOverrides.size &&
+      !options?.onPoseChange &&
+      !this.poseEditing.isEnabled
+    ) {
       return;
     }
-    this.elementRenderOverrides = nextOverrides;
-    this.elementRenderOffsets = getElementRenderOffsets(
+    this.hostElementRenderOverrides = nextOverrides;
+    this.poseEditing.setOptions(options);
+    this.refreshElementRenderOverrides();
+  };
+
+  /** Redraws the host's snapshot with the pending pose change. */
+  public refreshElementRenderOverrides = () => {
+    this.elementRenderOverrides = this.poseEditing.withChanges(
+      this.hostElementRenderOverrides,
+    );
+    this.elementRenderPoses = getElementRenderPoses(
       this.elementRenderOverrides,
-      this.elementRenderOffsets,
+      this.elementRenderPoses,
     );
     this.renderOverridesUpdatePending = true;
     // Preserve AppState identity and explicitly request a visual-only commit.
     this.forceUpdate();
   };
+
+  /** What's drawn: the host's snapshot with the pending pose change. */
+  public getElementRenderOverrides = () => this.elementRenderOverrides;
 
   public applyDeltas = (
     deltas: StoreDelta[],
@@ -5410,6 +5472,12 @@ class App extends React.Component<AppProps, AppState> {
           offsetY = step;
         }
 
+        if (this.poseEditing.isEnabled) {
+          this.poseEditing.nudge(selectedElements, { x: offsetX, y: offsetY });
+          event.preventDefault();
+          return;
+        }
+
         movedElements.forEach((element) => {
           if (frameArrowIds.has(element.id)) {
             // moved with their frame once the rest has (below)
@@ -5441,7 +5509,11 @@ class App extends React.Component<AppProps, AppState> {
         this.scene.triggerUpdate();
 
         event.preventDefault();
-      } else if (event.key === KEYS.ENTER) {
+      } else if (
+        event.key === KEYS.ENTER &&
+        // pose editing leaves points and text alone
+        !this.poseEditing.isEnabled
+      ) {
         const selectedElements = this.scene.getSelectedElements(this.state);
         if (selectedElements.length === 1) {
           const selectedElement = selectedElements[0];
@@ -5982,7 +6054,10 @@ class App extends React.Component<AppProps, AppState> {
       // If we're hitting element with highest z-index only on its bounding box
       // while also hitting other element figure, the latter should be considered.
       return hitElementItself({
-        point: pointFrom(x, y),
+        point: this.poseEditing.unposePoint(
+          elementWithHighestZIndex,
+          pointFrom(x, y),
+        ),
         element: elementWithHighestZIndex,
         // when overlapping, we would like to be more precise
         // this also avoids the need to update past tests
@@ -6063,7 +6138,9 @@ class App extends React.Component<AppProps, AppState> {
       isFrameClippable(element, elementsMap) &&
       !isCursorInFrame(
         { x, y },
-        containingFrame as NonDeleted<ExcalidrawFrameLikeElement>,
+        this.poseEditing.pose(
+          containingFrame as NonDeleted<ExcalidrawFrameLikeElement>,
+        ),
         elementsMap,
       )
     );
@@ -6080,11 +6157,16 @@ class App extends React.Component<AppProps, AppState> {
   }
 
   hitElement(
-    x: number,
-    y: number,
+    sceneX: number,
+    sceneY: number,
     element: NonDeletedExcalidrawElement,
     considerBoundingBox = true,
   ) {
+    // while pose editing, elements are hit where and how they're drawn
+    const [x, y] = this.poseEditing.unposePoint(
+      element,
+      pointFrom(sceneX, sceneY),
+    );
     // if the element is selected, then hit test is done against its bounding box
     if (
       considerBoundingBox &&
@@ -6181,7 +6263,9 @@ class App extends React.Component<AppProps, AppState> {
     if (
       !this.isInteractionEnabled() ||
       this.state.editingTextElement ||
-      !this.shouldHandleBrowserCanvasDoubleClick(event.type)
+      !this.shouldHandleBrowserCanvasDoubleClick(event.type) ||
+      // pose editing only moves elements
+      this.poseEditing.isEnabled
     ) {
       return;
     }
@@ -8135,7 +8219,10 @@ class App extends React.Component<AppProps, AppState> {
   ): PointerDownState {
     const origin = viewportCoordsToSceneCoords(event, this.state);
     const selectedElements = this.scene.getSelectedElements(this.state);
-    const [minX, minY, maxX, maxY] = getCommonBounds(selectedElements);
+    // while pose editing, the selection transforms from where it's drawn
+    const [minX, minY, maxX, maxY] = getCommonBounds(
+      this.poseEditing.poseAll(selectedElements),
+    );
     const isElbowArrowOnly = selectedElements.findIndex(isElbowArrow) === 0;
 
     return {
@@ -10036,6 +10123,8 @@ class App extends React.Component<AppProps, AppState> {
               }
             }
           }
+        } else if (this.poseEditing.isChanging) {
+          this.poseEditing.release();
         } else {
           this.selectionTool.handleSelectionDragOnPointerUp(childEvent);
         }
@@ -10055,8 +10144,11 @@ class App extends React.Component<AppProps, AppState> {
         });
       }
 
-      // handle frame membership for resizing frames and/or selected elements
-      if (pointerDownState.resize.isResizing) {
+      // a pose resize or rotation is reported, the document stays
+      if (pointerDownState.resize.isResizing && this.poseEditing.isEnabled) {
+        this.poseEditing.release();
+      } else if (pointerDownState.resize.isResizing) {
+        // handle frame membership for resizing frames and/or selected elements
         let nextElements = updateFrameMembershipOfSelectedElements(
           this.scene.getElementsIncludingDeleted(),
           this.state,

@@ -19,6 +19,7 @@ import {
 } from "./components/App.context";
 import { InitializeApp } from "./components/InitializeApp";
 import Footer from "./components/footer/FooterCenter";
+import { Region } from "./components/regions/Region";
 import LiveCollaborationTrigger from "./components/live-collaboration/LiveCollaborationTrigger";
 import MainMenu from "./components/main-menu/MainMenu";
 import WelcomeScreen from "./components/welcome-screen/WelcomeScreen";
@@ -121,6 +122,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     fontFavorites,
     renderScrollbars,
     viewportStatusFrame,
+    stylesPanelContainer,
     currentUserControls,
     imageOptions,
   } = props;
@@ -268,6 +270,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
           fontFavorites={fontFavorites}
           renderScrollbars={renderScrollbars}
           viewportStatusFrame={viewportStatusFrame}
+          stylesPanelContainer={stylesPanelContainer}
           currentUserControls={currentUserControls}
           imageOptions={normalizedImageOptions}
         >
@@ -500,6 +503,12 @@ export { parseLibraryTokensFromUrl, useHandleLibrary } from "./data/library";
 export { Sidebar } from "./components/Sidebar/Sidebar";
 export { Button } from "./components/Button";
 export { Footer };
+export { Region };
+export type {
+  RegionArea,
+  RegionItemCollapse,
+  RegionItemRenderState,
+} from "./components/regions/RegionRegistry";
 export { MainMenu };
 export { Ellipsify } from "./components/Ellipsify";
 export {
@@ -531,6 +540,9 @@ export type {
   ViewportStatusFrame,
   ElementRenderOverride,
   ElementRenderOverrides,
+  ElementRenderOverridesOptions,
+  ElementRenderOverridesPoseEvent,
+  ElementRenderPoseChange,
 } from "./types";
 
 export { zoomToFitBounds, DEFAULT_OVERSCROLL } from "./viewport";
